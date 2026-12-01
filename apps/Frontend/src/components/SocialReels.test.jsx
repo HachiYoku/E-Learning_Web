@@ -1,10 +1,13 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import SocialReels from "./SocialReels";
 import Home from "../pages/Home";
 import { fetchReels } from "../services/reelService";
 
 vi.mock("../services/reelService", async (importOriginal) => ({ ...(await importOriginal()), fetchReels: vi.fn() }));
+const navigation = vi.hoisted(() => ({ navigate: vi.fn(), auth: { isAuthenticated: false, isBootstrapping: false, user: null } }));
+vi.mock("react-router-dom", async (importOriginal) => ({ ...(await importOriginal()), useNavigate: () => navigation.navigate }));
+vi.mock("../contexts/AuthContext", () => ({ useAuth: () => navigation.auth }));
 vi.mock("./Navbar", () => ({ default: () => null }));
 vi.mock("./Hero", () => ({ default: () => null }));
 vi.mock("./Courses", () => ({ default: () => null }));
@@ -23,9 +26,19 @@ const reels = [
   { _id: "facebook", platform: "facebook", url: "https://www.facebook.com/reel/123456789012345/" },
 ];
 
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => { vi.resetAllMocks(); Object.assign(navigation.auth, { isAuthenticated: false, isBootstrapping: false, user: null }); });
 
 describe("SocialReels", () => {
+  it.each([1, 5, 6, 8])("shows up to six reels in published order when %i are available", async (count) => {
+    const ordered = Array.from({ length: count }, (_, index) => ({ _id: `ordered-${index}`, platform: "youtube", url: `https://www.youtube.com/watch?v=${String(index).padStart(11, "0")}` }));
+    fetchReels.mockResolvedValueOnce(ordered);
+    const { container } = render(<SocialReels />);
+    await screen.findByRole("button", { name: "See More Reels" });
+    const players = Array.from(container.querySelectorAll("iframe"));
+    expect(players).toHaveLength(Math.min(count, 6));
+    expect(players.map((player) => new URL(player.src).pathname.split("/").pop())).toEqual(ordered.slice(0, 6).map((reel) => new URL(reel.url).searchParams.get("v")));
+  });
+
   it("hides itself when there are no reels or the request fails", async () => {
     fetchReels.mockResolvedValueOnce([]);
     const empty = render(<SocialReels />);
@@ -71,5 +84,20 @@ describe("SocialReels", () => {
     expect(player.getAttribute("loading")).toBe("lazy");
     expect(player.src).not.toContain("autoplay=1");
     expect(fetchReels).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends guests to login with the reels destination", async () => {
+    fetchReels.mockResolvedValueOnce([reels[0]]);
+    render(<SocialReels />);
+    fireEvent.click(await screen.findByRole("button", { name: "See More Reels" }));
+    expect(navigation.navigate).toHaveBeenCalledWith("/login", { state: { from: { pathname: "/app/reels" } } });
+  });
+
+  it("sends authenticated students directly to the reels feed", async () => {
+    Object.assign(navigation.auth, { isAuthenticated: true, user: { role: "user" } });
+    fetchReels.mockResolvedValueOnce([reels[0]]);
+    render(<SocialReels />);
+    fireEvent.click(await screen.findByRole("button", { name: "See More Reels" }));
+    expect(navigation.navigate).toHaveBeenCalledWith("/app/reels");
   });
 });

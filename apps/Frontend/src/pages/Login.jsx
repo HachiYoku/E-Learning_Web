@@ -22,7 +22,8 @@ function Login() {
   const { login, clearLocalSession, isAuthenticated, isBootstrapping, user } = useAuth();
   const { showToast } = useToast();
   const requestedPath = location.state?.from?.pathname;
-  const redirectTo = requestedPath && requestedPath !== "/login" ? requestedPath : "/app";
+  const isSafePath = typeof requestedPath === "string" && requestedPath.startsWith("/") && !requestedPath.startsWith("//") && !requestedPath.includes("\\") && !Array.from(requestedPath).some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127);
+  const redirectTo = isSafePath && requestedPath !== "/login" ? requestedPath : "/app";
   const canResendVerification = location.state?.emailSent === false || loginErrorCode === "EMAIL_UNVERIFIED";
   const accountIsDeactivated = loginErrorCode === "ACCOUNT_DEACTIVATED";
 
