@@ -28,6 +28,12 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("Student reels", () => {
+  it("keeps every published reel in the authenticated feed", async () => {
+    fetchReels.mockResolvedValue(Array.from({ length: 8 }, (_, index) => ({ ...items[0], _id: `reel-${index}` })));
+    render(<StudentReels />);
+    expect(await screen.findAllByRole("region", { name: /Reel \d+ of 8/ })).toHaveLength(8);
+  });
+
   it("loads published reels and mounts only the visible player", async () => {
     fetchReels.mockResolvedValue(items);
     const { container } = render(<StudentReels />);
